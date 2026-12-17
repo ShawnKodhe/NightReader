@@ -1,0 +1,65 @@
+{
+  "name": "Book",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "cover_url": {
+      "type": "string"
+    },
+    "text_url": {
+      "type": "string"
+    },
+    "file_url": {
+      "type": "string"
+    },
+    "collection_id": {
+      "type": "string",
+      "description": "Id of the Collection this book belongs to"
+    },
+    "reading_page": {
+      "type": "integer",
+      "description": "Last page the reader reached"
+    },
+    "reading_pct": {
+      "type": "integer",
+      "description": "Reading progress percentage"
+    },
+    "reading_seconds": {
+      "type": "integer",
+      "description": "Total seconds spent reading this book"
+    },
+    "bookmarked_page": {
+      "type": "integer",
+      "description": "Page the reader bookmarked"
+    },
+    "completed": {
+      "type": "boolean",
+      "description": "Whether the reader finished this book"
+    }
+  },
+  "required": [
+    "title"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
