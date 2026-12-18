@@ -12,6 +12,9 @@ NightReader is a React + Supabase reading app for building a personal digital li
 - In-book notes (per page) saved to Supabase
 - Reading comfort controls: multiple themes, color filters, font style, line spacing, page width
 - Read aloud with ElevenLabs (prefers Natasha with a Russian accent), narrating up to 200 characters ending at the first period
+- Generated narration clips are cached per voice and paragraph, so replays use no ElevenLabs credits; saved voices are marked in Text-to-speech
+- Curated narrator personalities for every voice, including Priyanka, Blondie, Chloe, Lorenzo Prada, Nadya, Natasha, Sizwe, Linet, Elvory, Dolamade, Veda Sky, Aria, Hope, and Military Teacher
+- ElevenLabs credit balance (remaining credits and reset date) shown in the Text-to-speech settings
 - Offline-friendly reading for previously cached books
 - Optional AI cover generation via Base44
 
@@ -48,6 +51,8 @@ VITE_BASE44_APP_BASE_URL=https://your-app.base44.app
 # Optional: ElevenLabs key for read-aloud (or enter it in Reading comfort)
 VITE_ELEVENLABS_API_KEY=your_elevenlabs_api_key
 ```
+
+`.env.example` is tracked — keep real keys in `.env.local` (or Vercel environment variables) only.
 
 ### 3. Create database tables and storage
 
@@ -100,7 +105,8 @@ After deploy, add your Vercel site URL to the Supabase Auth redirect allow list 
 - `src/lib/api.js` - data access layer (books, collections, notes, storage)
 - `src/lib/AuthContext.jsx` - auth state
 - `src/lib/base44Client.js` - Base44 client (cover generation only)
-- `src/lib/elevenLabs.js` - ElevenLabs voices/TTS helper
+- `src/lib/elevenLabs.js` - ElevenLabs voices, narrator personalities, credits and TTS helper
+- `src/lib/narrationCache.js` - cached narration clips (Cache Storage API)
 - `src/components/reader/ReadAloud.jsx` - reader play button for narration
 - `src/pages/` - route pages (Library, Reader, Discover, auth)
 - `src/components/` - UI and feature components
@@ -108,5 +114,5 @@ After deploy, add your Vercel site URL to the Supabase Auth redirect allow list 
 ## Notes
 
 - **AI cover generation** uses Base44 (`VITE_BASE44_APP_ID`, optional `VITE_BASE44_APP_BASE_URL`). If not configured, uploads/imports still work and books fall back to a typographic cover.
-- **Read aloud** needs an ElevenLabs API key. Enter it in Reader → Reading comfort → Text-to-speech (stored only in this browser), or set `VITE_ELEVENLABS_API_KEY`. The app loads your available voices and automatically prefers a voice named Natasha with a Russian accent; add that voice to your ElevenLabs library first if needed. The key is sent directly from the browser to ElevenLabs, so use a personal/local key and avoid a shared production key.
+- **Read aloud** needs an ElevenLabs API key. Enter it in Reader → Reading comfort → Text-to-speech (stored only in this browser), or set `VITE_ELEVENLABS_API_KEY`. The app loads your available voices, automatically prefers Natasha with a Russian accent, and shows each voice's narrator personality. Curated voice IDs are listed in `src/lib/elevenLabs.js`; they must be available to your ElevenLabs account to play. The Text-to-speech panel also shows credits remaining, calculated from the ElevenLabs subscription endpoint (`character_limit - character_count`), plus the plan tier and reset date. Narration uses Eleven v3 with a personality audio tag prefixed to the page text. The first generation of a voice + paragraph is saved in the browser via Cache Storage; replays of that same clip are read locally and spend no credits, and saved voices are marked with ✓ Saved in the voice list. Each voice is cached separately, so switching to another voice still works and creates its own saved clip. The key is sent directly from the browser to ElevenLabs, so use a personal/local key and avoid a shared production key.
 - **Word lookup** uses the public dictionary API.

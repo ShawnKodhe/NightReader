@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import {
@@ -17,13 +17,18 @@ import ReadAloud from "@/components/reader/ReadAloud";
 import { THEMES, COLOR_FILTERS } from "@/pages/reader/themes";
 import { cacheBook, getCachedBook } from "@/lib/offlineCache";
 import {
+  applyNarratorPersonality,
+  buildNarrationText,
+  fetchElevenLabsCredits,
   fetchElevenLabsVoices,
   getElevenLabsApiKey,
   getElevenLabsVoiceId,
+  getPageText,
   pickPreferredVoice,
   setElevenLabsApiKey,
   setElevenLabsVoiceId,
 } from "@/lib/elevenLabs";
+import { findCachedVoiceIds } from "@/lib/narrationCache";
 
 const FONT_OPTIONS = [
   { id: "serif", label: "Serif", className: "font-heading" },
@@ -36,6 +41,17 @@ const WIDTH_OPTIONS = [
   { id: "normal", label: "Normal", className: "max-w-3xl" },
   { id: "wide", label: "Wide", className: "max-w-4xl" },
 ];
+
+const formatCount = (value) =>
+  new Intl.NumberFormat().format(Math.max(0, Math.round(Number(value) || 0)));
+
+function formatCreditReset(unix) {
+  const stamp = Number(unix);
+  if (!stamp || stamp < 0) return "";
+  const date = new Date(stamp * 1000);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
 
 function loadReaderPrefs() {
   try {
@@ -73,54 +89,83 @@ export default function Reader() {
   const [elevenVoices, setElevenVoices] = useState([]);
   const [elevenLoadingVoices, setElevenLoadingVoices] = useState(false);
   const [elevenVoiceError, setElevenVoiceError] = useState("");
+  const [elevenCredits, setElevenCredits] = useState(null);
+  const [elevenCreditsError, setElevenCreditsError] = useState("");
+  const [cachedVoiceIds, setCachedVoiceIds] = useState([]);
 
   const t = THEMES[theme] || THEMES.paper;
   const filter = COLOR_FILTERS[colorFilter] || COLOR_FILTERS.none;
   const fontClass = (FONT_OPTIONS.find((f) => f.id === fontFamily) || FONT_OPTIONS[0]).className;
   const widthClass = (WIDTH_OPTIONS.find((w) => w.id === pageWidth) || WIDTH_OPTIONS[1]).className;
+  const selectedVoice = elevenVoices.find((v) => v.id === elevenVoice) || null;
+  const creditPercent = elevenCredits?.limit
+    ? Math.min(100, Math.max(0, (elevenCredits.remaining / elevenCredits.limit) * 100))
+    : 0;
 
   useEffect(() => {
     localStorage.setItem("reader_theme", theme);
     localStorage.setItem("reader_prefs", JSON.stringify({ theme, fontSize, colorFilter, fontFamily, lineHeight, pageWidth }));
   }, [theme, fontSize, colorFilter, fontFamily, lineHeight, pageWidth]);
 
-  // Discover the user's ElevenLabs voices and prefer Natasha with a Russian accent.
-  useEffect(() => {
-    const key = elevenKey.trim();
-    if (!key) {
+  const elevenRequestRef = useRef(0);
+
+  // Loads voices, narrator personalities and remaining credits together.
+  const loadElevenLabsData = useCallback(async (key) => {
+    const requestId = ++elevenRequestRef.current;
+    const trimmed = (key || "").trim();
+    const isCurrent = () => requestId === elevenRequestRef.current;
+
+    if (!trimmed) {
       setElevenVoices([]);
+      setElevenCredits(null);
       setElevenVoiceError("");
+      setElevenCreditsError("");
       return;
     }
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setElevenLoadingVoices(true);
-      setElevenVoiceError("");
-      try {
-        const list = await fetchElevenLabsVoices(key);
-        if (cancelled) return;
-        setElevenVoices(list);
-        const stored = getElevenLabsVoiceId();
-        if (!stored || !list.some((v) => v.id === stored)) {
-          const preferred = pickPreferredVoice(list);
-          if (preferred) {
-            setElevenVoice(preferred.id);
-            setElevenLabsVoiceId(preferred.id, preferred.label);
-          }
-        }
-      } catch (e) {
-        if (!cancelled) setElevenVoiceError(e.message || "Could not load ElevenLabs voices.");
-      } finally {
-        if (!cancelled) setElevenLoadingVoices(false);
-      }
-    }, 400);
+    setElevenLoadingVoices(true);
+    setElevenVoiceError("");
+    setElevenCreditsError("");
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [elevenKey]);
+    const [voicesResult, creditsResult] = await Promise.allSettled([
+      fetchElevenLabsVoices(trimmed),
+      fetchElevenLabsCredits(trimmed),
+    ]);
+
+    if (!isCurrent()) return;
+
+    if (voicesResult.status === "fulfilled") {
+      const list = voicesResult.value;
+      setElevenVoices(list);
+      const stored = getElevenLabsVoiceId();
+      if (!stored || !list.some((v) => v.id === stored)) {
+        const preferred = pickPreferredVoice(list);
+        if (preferred) {
+          setElevenVoice(preferred.id);
+          setElevenLabsVoiceId(preferred.id, preferred.label);
+        }
+      }
+    } else {
+      setElevenVoiceError(voicesResult.reason?.message || "Could not load ElevenLabs voices.");
+    }
+
+    if (creditsResult.status === "fulfilled") {
+      setElevenCredits(creditsResult.value);
+    } else {
+      setElevenCreditsError(creditsResult.reason?.message || "Could not load ElevenLabs credits.");
+    }
+
+    setElevenLoadingVoices(false);
+  }, []);
+
+  // Debounced refresh when the key changes; prefers Natasha with a Russian accent.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadElevenLabsData(elevenKey);
+    }, elevenKey.trim() ? 400 : 0);
+
+    return () => clearTimeout(timer);
+  }, [elevenKey, loadElevenLabsData]);
 
   const secondsRef = useRef(0);
   const dirtyRef = useRef(false);
@@ -143,6 +188,33 @@ export default function Reader() {
   const totalPages = pages.length;
   const progress = totalPages > 0 ? Math.round(((page + 1) / totalPages) * 100) : 0;
   const currentPageNotes = notes.filter((n) => n.page === page);
+
+  const narrationText = useMemo(
+    () => buildNarrationText(getPageText(pages, page), 200),
+    [pages, page]
+  );
+
+  const markVoiceSaved = (id) =>
+    setCachedVoiceIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+
+  useEffect(() => {
+    let cancelled = false;
+    setCachedVoiceIds([]);
+    if (!narrationText || elevenVoices.length === 0) return undefined;
+
+    findCachedVoiceIds(
+      elevenVoices.map((v) => ({
+        id: v.id,
+        text: applyNarratorPersonality(narrationText, v),
+      }))
+    ).then((ids) => {
+      if (!cancelled) setCachedVoiceIds(ids);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [narrationText, elevenVoices]);
 
   const loadNotes = async (bookId) => {
     try {
@@ -311,7 +383,13 @@ export default function Reader() {
             <Button variant="ghost" size="icon" className={`h-8 w-8 ${t.iconBtn} ${notesOpen || currentPageNotes.length ? "text-amber-400" : ""}`} onClick={() => setNotesOpen(true)} title="Notes">
               <StickyNote className="w-4 h-4" />
             </Button>
-            <ReadAloud pages={pages} page={page} iconBtnClass={t.iconBtn} />
+            <ReadAloud
+              pages={pages}
+              page={page}
+              voice={selectedVoice}
+              iconBtnClass={t.iconBtn}
+              onSaved={markVoiceSaved}
+            />
             <Button variant="ghost" size="icon" className={`h-8 w-8 ${t.iconBtn}`} onClick={() => setSettingsOpen(true)} title="Reading comfort settings">
               <SlidersHorizontal className="w-4 h-4" />
             </Button>
@@ -470,7 +548,7 @@ export default function Reader() {
             <div>
               <p className="text-xs uppercase tracking-[0.2em] text-amber-200/50 mb-3">Text-to-speech</p>
               <p className="text-[11px] text-amber-100/45 mb-3">
-                Press play in the reader to hear the opening of the page — up to 200 characters, ending at the first period.
+                Press play in the reader to hear the opening of the page — up to 200 characters, ending at the first period. Every voice reads with its own narrator personality, and the first play saves a clip so replays don't use credits.
               </p>
               <label className="block text-[11px] text-amber-100/60 mb-1" htmlFor="elevenlabs-key">
                 ElevenLabs API key
@@ -486,33 +564,52 @@ export default function Reader() {
                 placeholder="xi-..."
                 className="w-full rounded-sm bg-[#12100c] border border-[#3a2f22] px-3 py-2 text-sm text-amber-50 placeholder:text-amber-100/25 focus:outline-none focus:ring-1 focus:ring-amber-300/30"
               />
-              <div className="flex items-center justify-between mt-3 mb-2">
-                <p className="text-[11px] text-amber-100/40">Voice</p>
+
+              <div className="mt-3 rounded-sm border border-amber-100/10 bg-[#18130d] px-3 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-amber-100/60">Credits left</p>
+                  <button
+                    type="button"
+                    onClick={() => loadElevenLabsData(elevenKey)}
+                    disabled={elevenLoadingVoices || !elevenKey.trim()}
+                    className="text-[11px] text-amber-200/60 hover:text-amber-200 disabled:opacity-40"
+                  >
+                    {elevenLoadingVoices ? "Checking..." : "Refresh"}
+                  </button>
+                </div>
+                {elevenCreditsError ? (
+                  <p className="text-[11px] text-red-300/80 mt-1">{elevenCreditsError}</p>
+                ) : elevenCredits ? (
+                  <>
+                    <p className="text-sm text-amber-50 mt-1 font-heading">
+                      {formatCount(elevenCredits.remaining)}{" "}
+                      <span className="text-amber-100/40 text-[11px]">/ {formatCount(elevenCredits.limit)} this period</span>
+                    </p>
+                    <div className="h-1.5 w-full rounded-full bg-amber-100/10 mt-2 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-amber-300/70 transition-all"
+                        style={{ width: `${creditPercent}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] text-amber-100/40 mt-1.5">
+                      {elevenCredits.tier ? `${elevenCredits.tier} plan` : "ElevenLabs plan"}
+                      {formatCreditReset(elevenCredits.resetAt) ? ` · resets ${formatCreditReset(elevenCredits.resetAt)}` : ""}
+                      {elevenCredits.overage > 0 ? ` · ${formatCount(elevenCredits.overage)} over` : ""}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-amber-100/40 mt-1">
+                    {elevenKey.trim() ? "Checking your balance..." : "Add your key to see your balance."}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between mt-4 mb-2">
+                <p className="text-[11px] text-amber-100/40">Voice &amp; narrator</p>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!elevenKey.trim()) {
-                      setElevenVoiceError("Add your ElevenLabs API key first.");
-                      return;
-                    }
-                    setElevenLoadingVoices(true);
-                    setElevenVoiceError("");
-                    fetchElevenLabsVoices(elevenKey.trim())
-                      .then((list) => {
-                        setElevenVoices(list);
-                        const stored = getElevenLabsVoiceId();
-                        if (!stored || !list.some((v) => v.id === stored)) {
-                          const preferred = pickPreferredVoice(list);
-                          if (preferred) {
-                            setElevenVoice(preferred.id);
-                            setElevenLabsVoiceId(preferred.id, preferred.label);
-                          }
-                        }
-                      })
-                      .catch((e) => setElevenVoiceError(e.message || "Could not load voices."))
-                      .finally(() => setElevenLoadingVoices(false));
-                  }}
-                  disabled={elevenLoadingVoices}
+                  onClick={() => loadElevenLabsData(elevenKey)}
+                  disabled={elevenLoadingVoices || !elevenKey.trim()}
                   className="text-[11px] text-amber-200/60 hover:text-amber-200 disabled:opacity-40"
                 >
                   {elevenLoadingVoices ? "Loading..." : "Reload voices"}
@@ -537,17 +634,33 @@ export default function Reader() {
                   {elevenVoices.map((voice) => (
                     <option key={voice.id} value={voice.id}>
                       {voice.label}
+                      {voice.persona ? ` — ${voice.persona}` : ""}
+                      {cachedVoiceIds.includes(voice.id) ? " ✓ Saved" : ""}
                     </option>
                   ))}
                 </select>
               ) : (
                 <p className="text-[11px] text-amber-100/40">
-                  Add your key and we'll select Natasha (Russian accent) automatically when it's in your library.
+                  Add your key and we'll select Natasha (Russian accent) automatically.
                 </p>
               )}
 
+              {selectedVoice?.persona && (
+                <div className="mt-2 rounded-sm border border-amber-100/10 bg-[#18130d] px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-heading text-amber-100/85">{selectedVoice.persona}</p>
+                    {cachedVoiceIds.includes(selectedVoice.id) && (
+                      <span className="shrink-0 rounded-full border border-emerald-300/25 bg-emerald-300/10 px-2 py-0.5 text-[10px] text-emerald-200/90">
+                        ✓ Saved clip
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-amber-100/45 mt-0.5">{selectedVoice.personaDescription}</p>
+                </div>
+              )}
+
               <p className="text-[11px] text-amber-100/40 mt-2">
-                Your key is stored only in this browser (localStorage). Add the Natasha voice to your ElevenLabs library first if it isn't listed.
+                ✓ Saved means this voice's clip for the current paragraph is stored on this device and replays without using ElevenLabs credits. You can still pick a different voice — each one saves its own clip. Your key is stored only in this browser.
               </p>
             </div>
 
