@@ -115,5 +115,11 @@
 
   body {
     @apply bg-background text-foreground font-body;
+    background-color: #12100c;
+    color: #f5efe6;
+  }
+
+  #root {
+    min-height: 100vh;
   }
 }

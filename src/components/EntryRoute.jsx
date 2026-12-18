@@ -20,7 +20,13 @@ export default function EntryRoute() {
     return () => { live = false; };
   }, []);
 
-  if (state === "checking") return null;
+  if (state === "checking") {
+    return (
+      <div className="fixed inset-0 flex items-center justify-center bg-[#12100c]">
+        <div className="w-8 h-8 border-4 border-amber-200/20 border-t-amber-200/80 rounded-full animate-spin" />
+      </div>
+    );
+  }
   if (state === "library") return <Navigate to="/library" replace />;
   return <Welcome />;
 }
