@@ -5,11 +5,76 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#12100c" />
-    <link rel="manifest" href="/manifest.json" />
+    <!-- manifest omitted: no manifest.json in public/ -->
     <title>NightReader</title>
+    <style>
+      html, body { margin: 0; background: #12100c; color: #f5efe6; }
+      .nr-boot {
+        position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        background: #12100c; flex-direction: column; gap: 16px; font-family: Georgia, serif;
+      }
+      .nr-boot-spinner {
+        width: 32px; height: 32px; border: 4px solid rgba(253, 230, 138, 0.2);
+        border-top-color: rgba(253, 230, 138, 0.8); border-radius: 50%;
+        animation: nr-spin 0.9s linear infinite;
+      }
+      .nr-boot-label { font-size: 12px; letter-spacing: 0.25em; text-transform: uppercase; color: rgba(253, 230, 138, 0.55); }
+      @keyframes nr-spin { to { transform: rotate(360deg); } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="nr-boot" aria-label="Loading NightReader">
+        <div class="nr-boot-spinner"></div>
+        <div class="nr-boot-label">NightReader</div>
+      </div>
+    </div>
+    <noscript>
+      <div style="padding:24px;color:#f5efe6;background:#12100c;font-family:system-ui,sans-serif">
+        NightReader needs JavaScript to run.
+      </div>
+    </noscript>
+    <script>
+      (function () {
+        function showBootError(message) {
+          var root = document.getElementById('root');
+          if (!root) return;
+          var msg = String(message || 'The app failed to load.');
+          root.innerHTML =
+            '<div style="min-height:100vh;background:#12100c;color:#f5efe6;padding:24px;font-family:system-ui,sans-serif">' +
+              '<div style="max-width:520px;margin:40px auto">' +
+                '<p style="letter-spacing:.2em;text-transform:uppercase;font-size:12px;color:#d6b36a;margin:0 0 8px">NightReader</p>' +
+                '<h1 style="font-size:28px;margin:0 0 12px;font-family:Georgia,serif">Couldn\u2019t load the app</h1>' +
+                '<p style="color:#d8cdbf;line-height:1.6;margin:0 0 12px">' + msg.replace(/</g, '&lt;') + '</p>' +
+                '<p style="color:#a89b8b;line-height:1.6;margin:0 0 16px;font-size:14px">Try a hard refresh. If you just deployed, confirm the Vercel build finished and env vars (VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY) are set.</p>' +
+                '<button onclick="location.reload()" style="padding:10px 16px;background:#2a2118;color:#f5efe6;border:1px solid #3a2f22;border-radius:4px;cursor:pointer">Reload</button>' +
+              '</div>' +
+            '</div>';
+        }
+        window.addEventListener('error', function (e) {
+          if (!e) return;
+          if (e.message) { showBootError(e.message); return; }
+          // Resource load failure (e.g. stale cached index.html pointing at old hashed JS)
+          var t = e.target;
+          if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+            var src = t.src || t.href || 'a required file';
+            showBootError('Failed to load ' + src + '. This can happen after a new deploy when old files are cached. Try a hard refresh.');
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e && e.reason;
+          showBootError((r && (r.message || String(r))) || 'Unhandled error');
+        });
+        // If the app hasn't rendered after a while, show a helpful message instead of an endless dark screen.
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!root) return;
+          if (root.querySelector('.nr-boot')) {
+            showBootError('The app is taking too long to start. This is usually a failed script load, a stale cached page, or a missing deployment asset. Try a hard refresh.');
+          }
+        }, 10000);
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

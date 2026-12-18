@@ -12,12 +12,17 @@ export default function EntryRoute() {
       setState("welcome");
       return;
     }
+    const timeout = setTimeout(() => {
+      if (live) setState("welcome");
+    }, 5000);
     api.auth.getSession().then((session) => {
       if (live) setState(session ? "library" : "welcome");
     }).catch(() => {
       if (live) setState("welcome");
+    }).finally(() => {
+      clearTimeout(timeout);
     });
-    return () => { live = false; };
+    return () => { live = false; clearTimeout(timeout); };
   }, []);
 
   if (state === "checking") {
