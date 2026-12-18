@@ -1,45 +1,47 @@
-const ELEVENLABS_API_BASE = "https://api.elevenlabs.io/v1";
+const ELEVENLABS_API_ROOT = "https://api.elevenlabs.io";
+const ELEVENLABS_API_BASE = `${ELEVENLABS_API_ROOT}/v1`;
 
-export const NARRATION_MODEL = "eleven_v3";
-export const NARRATION_STABILITY = 0.45;
+// The standard multilingual model respects each voice's own stored settings.
+export const NARRATION_MODEL = "eleven_multilingual_v2";
+export const COVER_MODEL =
+  import.meta.env.VITE_ELEVENLABS_COVER_MODEL || "gemini-2.5-flash-image";
+const COVER_ASPECT_RATIO = "3:4";
+const COVER_POLL_INTERVAL_MS = 2500;
+const COVER_MAX_POLLS = 40;
 
-// Curated narrator personalities, including the voices added for NightReader.
-// The IDs are ElevenLabs voice IDs; the account using the API key must have access to them.
+// Curated narrator list. These are fallback descriptions only — the audio is
+// never tagged or re-configured, so ElevenLabs' own voice design comes through.
+// The account using the API key must have access to these voice IDs.
 const NARRATORS = [
   {
     id: "BpjGufoPiobT79j2vtj4",
     name: "Priyanka",
     persona: "The Hearth-side Storyteller",
     personaDescription: "Warm, intimate and unhurried — like a friend reading beside a fireplace.",
-    audioTag: "[Warm, intimate narration]",
   },
   {
     id: "exsUS4vynmxd379XN4yO",
     name: "Blondie",
     persona: "The Firelight Confidante",
     personaDescription: "Bright, playful and a little mischievous, with a knowing wink in every line.",
-    audioTag: "[Bright, mischievous narration]",
   },
   {
     id: "xNtG3W2oqJs0cJZuTyBc",
     name: "Chloe",
     persona: "The Classic Audiobook Reader",
     personaDescription: "Calm, clear and beautifully measured — a steady voice for long chapters.",
-    audioTag: "[Calm, clear narration]",
   },
   {
     id: "yowh82B72eMNrxcxHgBh",
     name: "Lorenzo Prada",
     persona: "The Cinematic Storyteller",
     personaDescription: "Smooth and dramatic, with the pace of a film trailer and a romantic's flourish.",
-    audioTag: "[Smooth, dramatic narration]",
   },
   {
     id: "GCPLhb1XrVwcoKUJYcvz",
     name: "Nadya",
     persona: "The Twilight Reader",
     personaDescription: "Soft, sensitive and slightly mysterious — perfect for stories after dark.",
-    audioTag: "[Soft, mysterious narration]",
   },
   {
     id: "rl5Q2u6U81iTG1BKztyX",
@@ -47,96 +49,82 @@ const NARRATORS = [
     accent: "Russian",
     persona: "The Russian Night Reader",
     personaDescription: "Velvety and steady, with a quiet intensity that keeps you leaning in.",
-    audioTag: "[Gentle, steady narration]",
   },
   {
     id: "qp5KnBkVXn1iOyKYgIDA",
     name: "Sizwe",
     persona: "The Grand Storyteller",
     personaDescription: "Deep, resonant and commanding — a voice made for epics and folklore.",
-    audioTag: "[Deep, resonant narration]",
   },
   {
     id: "7Ojkrcr68EynjSd90VK0",
     name: "Linet",
     persona: "The Serene Guide",
     personaDescription: "Gentle and melodic, soothing the page without ever rushing it.",
-    audioTag: "[Serene, soothing narration]",
   },
   {
     id: "lLiv6eSYaeKgW6Rcs6Ee",
     name: "Elvory",
     persona: "The Dreamweaver",
     personaDescription: "Airy, curious and whimsical, ideal for magic and faraway places.",
-    audioTag: "[Curious, dreamy narration]",
   },
   {
     id: "vDyhpISvKaEsK9QtEFlO",
     name: "Dolamade",
     persona: "The Midnight Chronicler",
     personaDescription: "Low and thoughtful, with an atmospheric hush between the sentences.",
-    audioTag: "[Low, thoughtful narration]",
   },
   {
     id: "ufIE5LzEQaxC6o6nZyLw",
     name: "Veda Sky",
     persona: "The Celestial Narrator",
     personaDescription: "Reflective and expansive, as if the story is being told under a wide night sky.",
-    audioTag: "[Reflective, awed narration]",
   },
   {
     id: "TC0Zp7WVFzhA8zpTlRqV",
     name: "Aria",
     persona: "The Literary Voice",
     personaDescription: "Poised, articulate and warm — the voice of a well-loved book club host.",
-    audioTag: "[Poised, literary narration]",
   },
   {
     id: "uYXf8XasLslADfZ2MB4u",
     name: "Hope",
     persona: "The Comfort Reader",
     personaDescription: "Tender and reassuring, turning even hard chapters into something gentle.",
-    audioTag: "[Tender, reassuring narration]",
   },
   {
     id: "nOJFAq8zK4cJxtVYzwdl",
     name: "Military Teacher",
     persona: "The Drill Sergeant Narrator",
     personaDescription: "Crisp, decisive and gloriously no-nonsense. Every sentence reports for duty.",
-    audioTag: "[Firm, crisp narration]",
   },
 ];
 
-// Applied to any voice that isn't in the curated list, so every voice still has a character.
+// Fallback descriptions for curated voices that ElevenLabs doesn't describe.
 const GENERIC_PERSONAS = [
   {
     persona: "The Patient Storyteller",
     personaDescription: "A calm, steady presence that lets the story breathe.",
-    audioTag: "[Calm, unhurried narration]",
   },
   {
     persona: "The Nighttime Confidante",
     personaDescription: "Soft and close, as though the page is being read just for you.",
-    audioTag: "[Soft, intimate narration]",
   },
   {
     persona: "The Classic Narrator",
     personaDescription: "Clear, measured and dependable — a timeless audiobook voice.",
-    audioTag: "[Clear, measured narration]",
   },
   {
     persona: "The Adventurer",
     personaDescription: "Bright and energetic, always ready for the next chapter.",
-    audioTag: "[Bright, energetic narration]",
   },
   {
     persona: "The Mystery Teller",
     personaDescription: "Low and suspenseful, saving the secret until the very last line.",
-    audioTag: "[Low, suspenseful narration]",
   },
 ];
 
-// Natasha remains the default preference; the full list is merged from the account.
+// Natasha remains the default preference.
 export const DEFAULT_VOICE = {
   id: "rl5Q2u6U81iTG1BKztyX",
   name: "Natasha",
@@ -172,11 +160,10 @@ function getVoicePersona(voice = {}) {
   const id = voice.id || voice.voice_id || "";
   const name = String(voice.name || "");
 
-  if (voice.persona && voice.audioTag) {
+  if (voice.persona) {
     return {
       persona: voice.persona,
       personaDescription: voice.personaDescription || "",
-      audioTag: voice.audioTag,
     };
   }
 
@@ -185,7 +172,6 @@ function getVoicePersona(voice = {}) {
     return {
       persona: byId.persona,
       personaDescription: byId.personaDescription,
-      audioTag: byId.audioTag,
     };
   }
 
@@ -194,7 +180,6 @@ function getVoicePersona(voice = {}) {
     return {
       persona: byName.persona,
       personaDescription: byName.personaDescription,
-      audioTag: byName.audioTag,
     };
   }
 
@@ -224,18 +209,21 @@ export function setElevenLabsVoiceId(id, label = "") {
 }
 
 export function normalizeVoice(voice) {
-  const labels = voice?.labels || {};
+  const labels = voice?.labels || voice?.sharing?.labels || {};
   const accent = voice?.accent || labels.accent || "";
   const name = voice?.name || "Unnamed voice";
   const id = voice?.voice_id || voice?.id || "";
+  const description = voice?.description || voice?.sharing?.description || "";
   const persona = getVoicePersona({ ...voice, id, name });
 
   return {
     id,
     name,
     accent,
-    description: voice?.description || "",
+    description,
     category: voice?.category || "",
+    // Kept for display only; never sent back as a voice_settings override.
+    settings: voice?.settings || null,
     ...persona,
     label: accent ? `${name} (${accent} accent)` : name,
   };
@@ -244,20 +232,26 @@ export function normalizeVoice(voice) {
 function mergeCuratedVoices(apiVoices = []) {
   const apiById = new Map(apiVoices.map((v) => [v.id, v]));
 
-  const curated = NARRATORS.map((narrator) => {
+  return NARRATORS.map((narrator) => {
     const api = apiById.get(narrator.id);
+    const accent =
+      api?.accent || api?.labels?.accent || api?.sharing?.labels?.accent || narrator.accent || "";
+    const apiDescription = api?.description || api?.sharing?.description || "";
+    const description = apiDescription || narrator.personaDescription;
+
     return normalizeVoice({
       ...narrator,
       voice_id: narrator.id,
-      accent: narrator.accent || api?.accent || "",
-      description: api?.description || narrator.personaDescription,
+      accent,
+      description,
+      persona: apiDescription ? "Narrator" : narrator.persona,
+      personaDescription: description,
       category: api?.category || "",
+      settings: api?.settings || null,
       labels: api?.labels || {},
+      sharing: api?.sharing || {},
     });
   });
-
-  const curatedIds = new Set(curated.map((v) => v.id));
-  return [...curated, ...apiVoices.filter((v) => !curatedIds.has(v.id))];
 }
 
 function readError(res, fallback) {
@@ -272,63 +266,82 @@ function keyError(apiKey) {
     : "Add your ElevenLabs API key in Reading comfort → Text-to-speech.";
 }
 
-/** Fetches the voices available to this API key, merged with the curated narrators. */
+/**
+ * The narrator list is exactly the curated voices. ElevenLabs metadata is read
+ * for those IDs only, so each voice shows its own accent/description while no
+ * extra account voices are added.
+ */
 export async function fetchElevenLabsVoices(apiKey = getElevenLabsApiKey()) {
   const missing = keyError(apiKey);
   if (missing) throw new Error(missing);
 
-  const res = await fetch(`${ELEVENLABS_API_BASE}/voices`, {
-    headers: { "xi-api-key": apiKey },
-  });
-
-  if (!res.ok) {
-    const detail = await readError(res, `Request failed (${res.status})`);
-    throw new Error(
-      res.status === 401
-        ? "ElevenLabs rejected the API key. Check the key in Reading comfort."
-        : `Could not load ElevenLabs voices (${res.status}). ${detail}`.trim()
-    );
+  let apiVoices = [];
+  try {
+    const params = new URLSearchParams();
+    NARRATORS.forEach((n) => params.append("voice_ids", n.id));
+    params.set("page_size", "100");
+    params.set("include_total_count", "false");
+    const res = await fetch(`${ELEVENLABS_API_ROOT}/v2/voices?${params}`, {
+      headers: { "xi-api-key": apiKey },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      apiVoices = (data?.voices || []).map(normalizeVoice).filter((v) => v.id);
+    }
+  } catch {
+    // Curated voice list still works when voice metadata is unavailable.
   }
 
-  const data = await res.json();
-  return mergeCuratedVoices((data?.voices || []).map(normalizeVoice).filter((v) => v.id));
+  return mergeCuratedVoices(apiVoices);
 }
 
-/**
- * ElevenLabs reports subscription usage in characters; Credits remaining is
- * character_limit minus character_count for the current billing period.
- */
-export async function fetchElevenLabsCredits(apiKey = getElevenLabsApiKey()) {
-  const missing = keyError(apiKey);
-  if (missing) throw new Error(missing);
-
-  const res = await fetch(`${ELEVENLABS_API_BASE}/user/subscription`, {
-    headers: { "xi-api-key": apiKey },
-  });
-
-  if (!res.ok) {
-    const detail = await readError(res, `Request failed (${res.status})`);
-    throw new Error(
-      res.status === 401
-        ? "ElevenLabs rejected the API key. Check the key in Reading comfort."
-        : res.status === 403
-          ? "This key can't read subscription details. Allow the 'User: Read' permission."
-          : `Could not load ElevenLabs credits (${res.status}). ${detail}`.trim()
-    );
-  }
-
-  const data = await res.json();
-  const used = Math.max(0, Number(data.character_count) || 0);
-  const limit = Math.max(0, Number(data.character_limit) || 0);
+function subscriptionSummary(data = {}) {
+  const sub = data.subscription || data;
+  const used = Math.max(0, Number(sub.character_count) || 0);
+  const limit = Math.max(0, Number(sub.character_limit) || 0);
 
   return {
     used,
     limit,
     remaining: Math.max(limit - used, 0),
     overage: Math.max(used - limit, 0),
-    tier: data.tier || "",
-    resetAt: Number(data.next_character_count_reset_unix) || 0,
+    tier: sub.tier || "",
+    resetAt: Number(sub.next_character_count_reset_unix) || 0,
   };
+}
+
+/**
+ * Remaining credits = character_limit - character_count. Both user endpoints
+ * require the `user_read` scope, which restricted keys often don't have, so try
+ * both and give an actionable message instead of blaming the whole key.
+ */
+export async function fetchElevenLabsCredits(apiKey = getElevenLabsApiKey()) {
+  const missing = keyError(apiKey);
+  if (missing) throw new Error(missing);
+
+  const failures = [];
+  for (const path of ["/user/subscription", "/user"]) {
+    const res = await fetch(`${ELEVENLABS_API_BASE}${path}`, {
+      headers: { "xi-api-key": apiKey },
+    });
+
+    if (res.ok) {
+      return subscriptionSummary(await res.json());
+    }
+
+    const detail = await readError(res, "");
+    failures.push({ status: res.status, detail });
+    if (res.status !== 401 && res.status !== 403) break;
+  }
+
+  if (failures.some((f) => f.status === 401 || f.status === 403)) {
+    throw new Error(
+      "ElevenLabs didn't allow the credits lookup. Usually the key is restricted: in ElevenLabs → Developers → API Keys, give it 'User: Read' access (or turn off restrictions) and refresh. If you rotated the key, update it below. Voices and playback can still work with a restricted key."
+    );
+  }
+
+  const first = failures[0] || { status: "unknown", detail: "" };
+  throw new Error(`Could not load ElevenLabs credits (${first.status}). ${first.detail}`.trim());
 }
 
 /** Prefers Natasha with a Russian accent, then any Natasha, then any Russian-accented voice. */
@@ -345,12 +358,8 @@ export function pickPreferredVoice(voices = []) {
 
 export function getSelectedVoiceLabel() {
   const id = getElevenLabsVoiceId();
-  if (!id) {
-    return `${DEFAULT_VOICE.name} — ${getVoicePersona(DEFAULT_VOICE).persona}`;
-  }
-  const base = safeLocalGet("elevenlabs_voice_label") || `Voice ${id.slice(0, 8)}`;
-  const persona = getVoicePersona({ id, name: base }).persona;
-  return base.includes(persona) ? base : `${base} — ${persona}`;
+  if (!id) return DEFAULT_VOICE.label;
+  return safeLocalGet("elevenlabs_voice_label") || `Voice ${id.slice(0, 8)}`;
 }
 
 /** Resolves the stored voice ID, or discovers Natasha/Russian from the account. */
@@ -407,13 +416,11 @@ export function buildNarrationText(rawText, maxChars = 200) {
   return window.trim();
 }
 
-/** Adds the voice's narrator personality tag to the text sent to ElevenLabs. */
-export function applyNarratorPersonality(text, voice) {
-  const tag = getVoicePersona(voice || {}).audioTag;
-  return tag ? `${tag} ${text}` : text;
-}
-
-export async function synthesizeSpeech(text, { apiKey, voiceId, voice } = {}) {
+/**
+ * Sends the page text unchanged. No audio tags and no voice_settings override:
+ * ElevenLabs applies each voice's own stored settings, accent and rhythm.
+ */
+export async function synthesizeSpeech(text, { apiKey, voiceId } = {}) {
   const key = apiKey || getElevenLabsApiKey();
   const missing = keyError(key);
   if (missing) {
@@ -425,10 +432,9 @@ export async function synthesizeSpeech(text, { apiKey, voiceId, voice } = {}) {
 
   const resolved =
     voiceId && voiceId !== LEGACY_VOICE_ID
-      ? { id: voiceId, voice }
+      ? { id: voiceId }
       : await ensureElevenLabsVoice(key);
 
-  const selectedVoice = resolved.voice || { id: resolved.id };
   const url = `${ELEVENLABS_API_BASE}/text-to-speech/${encodeURIComponent(resolved.id)}`;
 
   const res = await fetch(url, {
@@ -439,11 +445,8 @@ export async function synthesizeSpeech(text, { apiKey, voiceId, voice } = {}) {
       Accept: "audio/mpeg",
     },
     body: JSON.stringify({
-      text: applyNarratorPersonality(text, selectedVoice),
+      text,
       model_id: NARRATION_MODEL,
-      voice_settings: {
-        stability: NARRATION_STABILITY,
-      },
     }),
   });
 
@@ -461,4 +464,78 @@ export async function synthesizeSpeech(text, { apiKey, voiceId, voice } = {}) {
   }
 
   return res.blob();
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Starts an ElevenLabs image generation and polls until the signed content URL
+ * is ready. The caller should download that URL promptly — it expires in about
+ * an hour and must not be stored as the book's cover URL.
+ */
+export async function generateElevenLabsImage(
+  prompt,
+  { apiKey = getElevenLabsApiKey(), modelId = COVER_MODEL, onStatus } = {}
+) {
+  const missing = keyError(apiKey);
+  if (missing) throw new Error(missing);
+  if (!prompt || !prompt.trim()) throw new Error("Describe the cover before generating it.");
+
+  const res = await fetch(`${ELEVENLABS_API_BASE}/flows/image`, {
+    method: "POST",
+    headers: { "xi-api-key": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model_id: modelId,
+      prompt: prompt.trim(),
+      aspect_ratio: COVER_ASPECT_RATIO,
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await readError(res, "");
+    throw new Error(
+      res.status === 401
+        ? "ElevenLabs rejected the API key. Check the key in Reading comfort."
+        : res.status === 402
+          ? "ElevenLabs image generation needs a Pro plan or above with Image & Video enabled."
+          : res.status === 403
+            ? "This key needs the Image & Video (Flows) permission in ElevenLabs."
+            : `ElevenLabs cover request failed (${res.status}). ${detail}`.trim()
+    );
+  }
+
+  const { id } = await res.json();
+  if (!id) throw new Error("ElevenLabs did not return a generation ID.");
+  onStatus?.("queued");
+
+  for (let attempt = 0; attempt < COVER_MAX_POLLS; attempt += 1) {
+    await wait(COVER_POLL_INTERVAL_MS);
+
+    const check = await fetch(
+      `${ELEVENLABS_API_BASE}/flows/image/${encodeURIComponent(id)}`,
+      { headers: { "xi-api-key": apiKey } }
+    );
+    if (!check.ok) {
+      const detail = await readError(check, "");
+      throw new Error(`Could not check cover generation (${check.status}). ${detail}`.trim());
+    }
+
+    const data = await check.json();
+    if (data.status === "completed" && data.content_url) {
+      onStatus?.("ready");
+      return {
+        id,
+        url: data.content_url,
+        mimeType: data.content_mime_type || "image/png",
+      };
+    }
+    if (data.status === "failed") {
+      throw new Error(
+        `Cover generation failed: ${data.error_message || data.failure_reason || "unknown reason"}`
+      );
+    }
+    onStatus?.(data.status || "generating");
+  }
+
+  throw new Error("Cover generation timed out. Try painting again.");
 }

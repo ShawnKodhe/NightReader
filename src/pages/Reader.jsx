@@ -17,7 +17,6 @@ import ReadAloud from "@/components/reader/ReadAloud";
 import { THEMES, COLOR_FILTERS } from "@/pages/reader/themes";
 import { cacheBook, getCachedBook } from "@/lib/offlineCache";
 import {
-  applyNarratorPersonality,
   buildNarrationText,
   fetchElevenLabsCredits,
   fetchElevenLabsVoices,
@@ -203,10 +202,7 @@ export default function Reader() {
     if (!narrationText || elevenVoices.length === 0) return undefined;
 
     findCachedVoiceIds(
-      elevenVoices.map((v) => ({
-        id: v.id,
-        text: applyNarratorPersonality(narrationText, v),
-      }))
+      elevenVoices.map((v) => ({ id: v.id, text: narrationText }))
     ).then((ids) => {
       if (!cancelled) setCachedVoiceIds(ids);
     });
@@ -548,7 +544,7 @@ export default function Reader() {
             <div>
               <p className="text-xs uppercase tracking-[0.2em] text-amber-200/50 mb-3">Text-to-speech</p>
               <p className="text-[11px] text-amber-100/45 mb-3">
-                Press play in the reader to hear the opening of the page — up to 200 characters, ending at the first period. Every voice reads with its own narrator personality, and the first play saves a clip so replays don't use credits.
+                Press play in the reader to hear the opening of the page — up to 200 characters, ending at the first period. Each voice uses its own ElevenLabs accent, persona and rhythm, and the first play saves a clip so replays don't use credits.
               </p>
               <label className="block text-[11px] text-amber-100/60 mb-1" htmlFor="elevenlabs-key">
                 ElevenLabs API key

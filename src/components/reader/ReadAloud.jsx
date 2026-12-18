@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  applyNarratorPersonality,
   buildNarrationText,
   DEFAULT_VOICE,
   getElevenLabsApiKey,
@@ -57,24 +56,18 @@ export default function ReadAloud({
   );
 
   const voiceId = voice?.id || getElevenLabsVoiceId() || DEFAULT_VOICE.id;
-  const voiceProfile = voice || { id: voiceId };
-  const requestText = useMemo(
-    () => applyNarratorPersonality(narrationText, voiceProfile),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [narrationText, voiceId, voice?.persona, voice?.audioTag]
-  );
 
   // Reflect whether this exact voice + paragraph already has a saved clip.
   useEffect(() => {
     let cancelled = false;
     setCached(false);
-    hasCachedNarration(voiceId, requestText).then((saved) => {
+    hasCachedNarration(voiceId, narrationText).then((saved) => {
       if (!cancelled) setCached(saved);
     });
     return () => {
       cancelled = true;
     };
-  }, [voiceId, requestText]);
+  }, [voiceId, narrationText]);
 
   const play = async () => {
     if (state === "playing") {
@@ -95,7 +88,7 @@ export default function ReadAloud({
     setError("");
 
     try {
-      let blob = await getCachedNarration(voiceId, requestText);
+      let blob = await getCachedNarration(voiceId, narrationText);
       const usedSavedClip = Boolean(blob);
 
       if (usedSavedClip) {
@@ -111,9 +104,8 @@ export default function ReadAloud({
         blob = await synthesizeSpeech(narrationText, {
           apiKey: getElevenLabsApiKey(),
           voiceId,
-          voice: voiceProfile,
         });
-        const saved = await putCachedNarration(voiceId, requestText, blob);
+        const saved = await putCachedNarration(voiceId, narrationText, blob);
         if (saved) {
           setCached(true);
           onSaved?.(voiceId);

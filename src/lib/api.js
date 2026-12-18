@@ -16,6 +16,16 @@ async function getUser() {
   return data.user;
 }
 
+function optionalSupabase() {
+  return supabaseConfigured && supabase ? supabase : null;
+}
+
+async function optionalUser(sb) {
+  const { data, error } = await sb.auth.getUser();
+  if (error || !data?.user) return null;
+  return data.user;
+}
+
 function publicUrl(bucket, path) {
   if (!path) return "";
   const sb = requireSupabase();
@@ -40,6 +50,23 @@ function mapBook(row) {
     cover_url: row.cover_url || (row.cover_path ? publicUrl("covers", row.cover_path) : ""),
     text_url: row.text_url || (row.text_path ? publicUrl("books", row.text_path) : ""),
     file_url: row.file_url || (row.file_path ? publicUrl("books", row.file_path) : ""),
+  };
+}
+
+function mapSavedVoice(row) {
+  if (!row) return row;
+  const id = row.voice_id;
+  return {
+    id,
+    voiceId: id,
+    name: row.name || "",
+    label: row.label || row.name || `Voice ${String(id).slice(0, 8)}`,
+    persona: row.persona || "",
+    personaDescription: row.persona_description || row.description || "",
+    accent: row.accent || "",
+    description: row.description || "",
+    lastUsedAt: row.last_used_at || row.created_at || "",
+    createdAt: row.created_at || "",
   };
 }
 

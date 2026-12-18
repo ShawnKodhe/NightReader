@@ -1,8 +1,9 @@
-import { NARRATION_MODEL, NARRATION_STABILITY } from "@/lib/elevenLabs";
+import { NARRATION_MODEL } from "@/lib/elevenLabs";
 
-const CACHE_NAME = "nightreader-narration-v1";
+const CACHE_NAME = "nightreader-narration-v2";
+const OLD_CACHE_NAME = "nightreader-narration-v1";
 const CACHE_ORIGIN = "https://nightreader.local/narration";
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 
 // Fallback for browsers without Web Crypto (e.g. non-secure local origins).
 function fallbackHash(value) {
@@ -32,6 +33,8 @@ async function hashValue(value) {
 async function openCache() {
   if (typeof caches === "undefined") return null;
   try {
+    // Drop clips generated with the old injected-persona tags and settings.
+    await caches.delete(OLD_CACHE_NAME);
     return await caches.open(CACHE_NAME);
   } catch {
     return null;
@@ -42,7 +45,6 @@ async function buildRequest(voiceId, text) {
   const fingerprint = JSON.stringify({
     version: CACHE_VERSION,
     model: NARRATION_MODEL,
-    stability: NARRATION_STABILITY,
     voiceId,
     text,
   });

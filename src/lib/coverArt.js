@@ -1,8 +1,10 @@
 // Cover generation.
-// Tries Base44 AI image generation when configured; falls back to a local
-// generated SVG cover so cover art still works when Base44 is unavailable.
+// Uses ElevenLabs image generation with the same API key as read-aloud, then
+// stores the finished image in Supabase Storage so it doesn't expire. Falls
+// back to a local generated SVG cover when AI generation is unavailable.
 
-import { base44, base44Enabled } from "@/lib/base44Client";
+import { api } from "@/lib/api";
+import { generateElevenLabsImage } from "@/lib/elevenLabs";
 
 function esc(s = "") {
   return String(s)
@@ -111,33 +113,39 @@ export function coverPrompt({ title, author, description, subjects }) {
     subject ? `Themes: ${subject}.` : "",
     "Rich oil painting style, warm candlelight tones, deep amber and umber palette, gold leaf accents,",
     "aged antique masterpiece aesthetic, single centered symbolic illustration, ornate thin border,",
-    "portrait orientation, no text overlays except an elegant title.",
+    "portrait book cover composition, no lettering, no words, and no text overlays.",
   ]
     .filter(Boolean)
     .join(" ");
 }
 
-async function tryBase44Generate(prompt) {
-  if (!base44Enabled || !base44) return null;
-  try {
-    const result = await base44.integrations.Core.GenerateImage({ prompt });
-    const url = result?.url || result?.file_url || result?.image_url || result?.data?.url;
-    return typeof url === "string" && url ? url : null;
-  } catch (e) {
-    // 404 means this app/integration endpoint isn't available in this Base44 app.
-    // Fall back silently to local cover generation.
-    const status = e?.status || e?.response?.status;
-    if (status !== 404) console.warn("Cover generation failed:", e);
-    return null;
-  }
+// ElevenLabs returns a signed URL that expires in about an hour. Download it
+// and save it to the covers bucket so the book keeps its artwork.
+async function persistGeneratedCover(url, mimeType, title) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not download the generated cover (${res.status}).`);
+
+  const blob = await res.blob();
+  const type = blob.type || mimeType || "image/png";
+  const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[type] || "png";
+  const file = new File([blob], `cover.${ext}`, { type });
+  const { url: savedUrl } = await api.storage.uploadCover(file, `${title || "book"}-cover`);
+  return savedUrl;
 }
 
 /**
- * Generates a cover. Returns an AI-generated URL when Base44 is available,
- * otherwise (or on failure) returns a local SVG data URL when fallback is enabled.
+ * Generates a cover with ElevenLabs. Returns a permanently stored AI cover URL
+ * when available, otherwise (or on failure) a local SVG data URL when fallback
+ * is enabled. `onStatus` and `onError` let the UI show progress and problems.
  */
-export async function generateCover(book, { fallback = true } = {}) {
-  const ai = await tryBase44Generate(coverPrompt(book || {}));
-  if (ai) return ai;
-  return fallback ? generateLocalCover(book || {}) : null;
+export async function generateCover(book, { fallback = true, onStatus, onError } = {}) {
+  const details = book || {};
+  try {
+    const generated = await generateElevenLabsImage(coverPrompt(details), { onStatus });
+    return await persistGeneratedCover(generated.url, generated.mimeType, details.title);
+  } catch (e) {
+    console.warn("ElevenLabs cover generation failed:", e);
+    onError?.(e);
+  }
+  return fallback ? generateLocalCover(details) : null;
 }
