@@ -76,6 +76,22 @@ npm run dev
 - `npm run lint` - lint
 - `npm run typecheck` - typecheck JS config
 
+## Deploy to Vercel
+
+This repo includes a [`vercel.json`](./vercel.json) configured for a Vite SPA (build to `dist` and client-side routing rewrites).
+
+1. Import the repository in Vercel.
+2. Keep the default Vite settings (or use the ones from `vercel.json`):
+   - Build command: `npm run build`
+   - Output directory: `dist`
+3. Add the required environment variables in Vercel Project Settings:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+   - Optional: `VITE_BASE44_APP_ID`, `VITE_BASE44_APP_BASE_URL`, `VITE_ELEVENLABS_API_KEY`
+4. Deploy.
+
+After deploy, add your Vercel site URL to the Supabase Auth redirect allow list (needed for Google sign-in and password reset links).
+
 ## Project structure
 
 - `supabase/schema.sql` - Supabase database/storage SQL
